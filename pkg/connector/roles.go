@@ -84,23 +84,6 @@ func (r *roleBuilder) Entitlements(ctx context.Context, resource *v2.Resource, _
 
 	rv = append(rv, ent.NewAssignmentEntitlement(resource, RoleMembershipEntitlement, aOptions...))
 
-	// add permission entitlements for all privileges in the role
-	privilegesPayload, ok := rs.GetProfileStringValue(resource.GetProfile(), "privileges")
-	if !ok {
-		return nil, "", nil, fmt.Errorf("vmware-vcenter-connector: failed to get role trait privileges")
-	}
-
-	privileges := strings.Split(privilegesPayload, ",")
-	for _, p := range privileges {
-		pOptions := []ent.EntitlementOption{
-			ent.WithGrantableTo(userResourceType, groupResourceType),
-			ent.WithDisplayName(fmt.Sprintf("Role %s %s", resource.DisplayName, p)),
-			ent.WithDescription(fmt.Sprintf("Role %s privilege %s in vCenter Server", resource.DisplayName, p)),
-		}
-
-		rv = append(rv, ent.NewPermissionEntitlement(resource, p, pOptions...))
-	}
-
 	return rv, "", nil, nil
 }
 
@@ -119,24 +102,45 @@ func (r *roleBuilder) Grants(ctx context.Context, resource *v2.Resource, pToken 
 		return nil, "", nil, fmt.Errorf("vmware-vcenter-connector: failed to list permissions for role %s: %w", resource.DisplayName, err)
 	}
 
+	rv, err := roleGrants(resource, permissions)
+	if err != nil {
+		return nil, "", nil, err
+	}
+
+	return rv, "", nil, nil
+}
+
+// principalName strips the domain from a vCenter permission principal
+// ("VSPHERE.LOCAL\Admins" -> "Admins"), since users and groups are keyed on the
+// SSO principal name alone.
+func principalName(principal string) string {
+	if i := strings.LastIndex(principal, `\`); i >= 0 {
+		return principal[i+1:]
+	}
+	return principal
+}
+
+func roleGrants(resource *v2.Resource, permissions []types.Permission) ([]*v2.Grant, error) {
 	var rv []*v2.Grant
 	for _, perm := range permissions {
+		name := principalName(perm.Principal)
+
 		var principalID *v2.ResourceId
 		var grantOpts []grant.GrantOption
 		var err error
 		if perm.Group {
-			principalID, err = rs.NewResourceID(groupResourceType, perm.Principal)
+			principalID, err = rs.NewResourceID(groupResourceType, name)
 
 			// the SDK only accepts expansion sources that are entitlements on the grant principal
 			grantOpts = append(grantOpts, grant.WithAnnotation(&v2.GrantExpandable{
-				EntitlementIds: []string{fmt.Sprintf("group:%s:%s", perm.Principal, GroupMembershipEntitlement)},
+				EntitlementIds: []string{fmt.Sprintf("group:%s:%s", name, GroupMembershipEntitlement)},
 			}))
 		} else {
-			principalID, err = rs.NewResourceID(userResourceType, perm.Principal)
+			principalID, err = rs.NewResourceID(userResourceType, name)
 		}
 
 		if err != nil {
-			return nil, "", nil, fmt.Errorf("vmware-vcenter-connector: failed to create principal resource id: %w", err)
+			return nil, fmt.Errorf("vmware-vcenter-connector: failed to create principal resource id: %w", err)
 		}
 
 		rv = append(rv, grant.NewGrant(
@@ -147,7 +151,7 @@ func (r *roleBuilder) Grants(ctx context.Context, resource *v2.Resource, pToken 
 		))
 	}
 
-	return rv, "", nil, nil
+	return rv, nil
 }
 
 func newRoleBuilder(client *govmomi.Client) *roleBuilder {

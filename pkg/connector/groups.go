@@ -2,7 +2,6 @@ package connector
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -26,8 +25,10 @@ type groupBuilder struct {
 
 func groupResource(group *types.AdminGroup) (*v2.Resource, error) {
 	profile := map[string]interface{}{
-		"group_id":    group.Id.Name,
-		"group_alias": group.Alias.Name,
+		"group_id": group.Id.Name,
+	}
+	if group.Alias != nil {
+		profile["group_alias"] = group.Alias.Name
 	}
 
 	res, err := rs.NewGroupResource(
@@ -56,11 +57,7 @@ func (g *groupBuilder) List(ctx context.Context, parentResourceID *v2.ResourceId
 
 	sso, err := ssoadmin.NewClient(ctx, g.client.Client)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, "", nil, nil
-		}
-
-		return nil, "", nil, err
+		return nil, "", nil, fmt.Errorf("vmware-vcenter-connector: failed to create SSO admin client: %w", err)
 	}
 
 	groups, err := sso.FindGroups(ctx, "*")
@@ -102,11 +99,7 @@ func (g *groupBuilder) Grants(ctx context.Context, resource *v2.Resource, pToken
 
 	sso, err := ssoadmin.NewClient(ctx, g.client.Client)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, "", nil, nil
-		}
-
-		return nil, "", nil, err
+		return nil, "", nil, fmt.Errorf("vmware-vcenter-connector: failed to create SSO admin client: %w", err)
 	}
 
 	members, err := sso.FindUsersInGroup(ctx, resource.Id.Resource, "*")
