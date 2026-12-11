@@ -27,7 +27,7 @@ The VMware vCenter connector syncs the following resources:
 
 **Notes:**
 - Accounts and groups are the users and groups in your vCenter Single Sign-On domain. Each group's members are synced as group membership grants.
-- Roles include both system-defined and custom vCenter roles. Each role's privileges appear as entitlements on the role, and users and groups that hold the role through a vCenter permission are synced as role grants.
+- Roles include both system-defined and custom vCenter roles. Users and groups that hold a role through a vCenter permission are synced as role membership grants, and members of a group inherit the group's roles. A role's privileges are listed on the role's profile, not as separate entitlements.
 
 ## Gather VMware vCenter credentials
 
