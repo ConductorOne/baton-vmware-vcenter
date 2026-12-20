@@ -2,7 +2,6 @@ package connector
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"time"
 
@@ -65,11 +64,7 @@ func (u *userBuilder) List(ctx context.Context, parentResourceID *v2.ResourceId,
 
 	sso, err := ssoadmin.NewClient(ctx, u.client.Client)
 	if err != nil {
-		if errors.Is(err, context.DeadlineExceeded) {
-			return nil, "", nil, nil
-		}
-
-		return nil, "", nil, err
+		return nil, "", nil, fmt.Errorf("vmware-vcenter-connector: failed to create SSO admin client: %w", err)
 	}
 
 	users, err := sso.FindPersonUsers(ctx, "*")
